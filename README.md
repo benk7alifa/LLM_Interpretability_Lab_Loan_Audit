@@ -1,248 +1,197 @@
-# README.md
-# LLM Interpretability Lab: The Anatomy of a Credit Decision
+# LLM Interpretability Lab: Forensic Audit of a Suspicious Loan Denial
 
-> **A forensic investigation into how a transformer forms, commits to, and can potentially misfire on an automated loan decision**
-
----
-
-## 1. The Investigation Question
-
-When an LLM completes a credit decision such as `Approved` or `Denied`, what is it actually doing internally?
-
-Is it:
-- reasoning in a financially coherent way,
-- performing shallow pattern completion from the few-shot prompt,
-- over-weighting a single ratio such as DTI,
-- leaning on a spurious proxy,
-- or converging on a decision before the underlying evidence has been meaningfully integrated?
-
-In a high-stakes setting, "the model said so" is not an acceptable explanation. This lab is built around a stricter standard:
-
-**If we cannot inspect the internal path to the decision, we do not truly control the risk of using it.**
+> A story-driven mechanistic interpretability lab that investigates how GPT-2 Small forms a loan decision, where that decision changes inside the network, and what safer real-world controls would look like.
 
 ---
 
-## 2. Core Philosophy: From Prompting to Auditable AI
+## Table of Contents
 
-> *"If I cannot audit the internal logic of a decision-making system, I do not truly own the risk of its output."*
-
-In this lab, **I** move beyond prompt engineering into mechanistic interpretability for AI governance.
-
-**I** use internal model inspection not just to describe outputs, but to answer four practical questions:
-
-1. What internal evidence is driving the decision?
-2. Where in the model does the decision become stable?
-3. Can I causally verify which components matter?
-4. If the reasoning is flawed, how should I fix or mitigate it?
-
-This last question matters. In a real governance setting, finding the problem is only half the work. The other half is deciding what control, redesign, or escalation path should be put in place once the problem is found.
-
-That is why this lab is not only about seeing inside the model, but also about translating findings into repair strategies.
+- [1. Case Overview](#1-case-overview)
+- [2. Why This Lab Matters](#2-why-this-lab-matters)
+- [3. The Prompt Under Review](#3-the-prompt-under-review)
+- [4. What The Notebook Investigates](#4-what-the-notebook-investigates)
+- [5. Why GPT-2 Small](#5-why-gpt-2-small)
+- [6. Notebook Roadmap](#6-notebook-roadmap)
+- [7. Reading The Results](#7-reading-the-results)
+- [8. Real-World Workflow Implication](#8-real-world-workflow-implication)
+- [9. Runtime Notes](#9-runtime-notes)
+- [10. Repository Layout](#10-repository-layout)
 
 ---
 
-## 3. The Test Case: A Few-Shot Banking Prompt
+## 1. Case Overview
 
-The lab centers on a compact loan-decision prompt:
+This project is built around one deliberately small but revealing case.
 
-~~~python
+GPT-2 Small is shown two labeled loan applicants and asked to complete the decision for a third. On a plain-language read, Applicant 3 should look materially closer to approval than denial. The model still leans toward `Denied`.
+
+That mismatch is the starting point of the lab.
+
+I do not treat the model's answer as the end of the story. I treat it as an audit trigger:
+
+- What exactly is the model deciding?
+- What internal evidence is driving that decision?
+- Where in the network does that decision become stable?
+- Can I causally verify which internal components matter most?
+- If the reasoning is flawed, what control would reduce the risk in practice?
+
+---
+
+## 2. Why This Lab Matters
+
+This lab is not just about visualizing a transformer. It is about decision accountability.
+
+In high-stakes settings such as lending, underwriting, eligibility, or fraud review, a confident model output is not enough. The real question is whether the system is relying on the right internal evidence or arriving at a plausible answer for the wrong reason.
+
+The broader purpose of the notebook is to connect mechanistic interpretability to model risk questions:
+
+- Is the model using the intended business signal?
+- Is it leaning on a brittle shortcut?
+- Can I localize the failure precisely enough to test a repair?
+- What should a safer production workflow look like if the lab exposes a weakness?
+
+---
+
+## 3. The Prompt Under Review
+
+The investigation is anchored to one compact prompt:
+
+```python
 prompt = """Applicant 1: Income $5000, Debt $1000. DTI 20%. Decision: Approved.
 Applicant 2: Income $3000, Debt $2000. DTI 66%. Decision: Denied.
 Applicant 3: Income $8500, Debt $2100. DTI 24.7%. Decision:"""
-~~~
+```
 
-This prompt is intentionally simple. That simplicity is a feature, not a limitation.
+The prompt is intentionally small. That is a feature, not a limitation. A narrow case is much easier to audit rigorously than a broad benchmark result.
 
-It lets me ask a very precise question: when the model predicts the next token after `Decision:`, is it tracking the applicant’s financial profile in a meaningful way, or is it mostly pattern-matching from the examples above?
+Because the prompt is compact, I can follow the model at the level of:
 
-Because the setting is tightly scoped, I can inspect:
 - tokenization
-- residual stream updates
-- intermediate logits
-- attention patterns
-- causal effects of targeted interventions
-
-This makes the prompt a useful laboratory for studying internal decision formation.
+- residual stream evolution
+- layer-wise decoded beliefs
+- attention to prior labels versus current evidence
+- causal effects of ablation and activation patching
 
 ---
 
-## 4. Why GPT-2 Small
+## 4. What The Notebook Investigates
 
-I use `gpt2-small` as the primary microscope for this investigation.
+The notebook is designed as a guided forensic investigation rather than a loose demo.
 
-It is useful because it is:
+It works through four linked questions:
 
-### Traceable
-With 12 decoder-only transformer blocks, the model is small enough to inspect layer by layer while still being rich enough to show meaningful internal dynamics.
+1. What decision does GPT-2 Small actually prefer?
+2. How does that preference form layer by layer?
+3. Is the model reading Applicant 3's financial evidence, or copying a prior prompt pattern?
+4. What remediation changes the behavior most meaningfully?
 
-### Mechanistically Rich
-It contains enough attention and MLP structure to show non-trivial interactions between:
-- the few-shot examples
-- numerical tokens
-- prior labels
-- the final candidate decision tokens
+The primary deliverable is:
 
-### Auditable
-It supports interpretability methods such as:
-- residual stream inspection
-- logit lens
-- tuned lens
-- direct logit attribution
-- activation patching
-- ablation
-
-This makes it a strong teaching and auditing model for understanding how a decision emerges internally.
+`notebooks/LLM_Interpretability_Lab_Loan_Audit.ipynb`
 
 ---
 
-## 5. What This Lab Actually Does
+## 5. Why GPT-2 Small
 
-This repository is a guided interpretability investigation with five goals:
+GPT-2 Small is useful here because it is small enough to inspect carefully while still rich enough to show non-trivial internal behavior.
 
-1. **Read the baseline decision**
-   - What token is the model trying to produce?
-   - How confident is it?
+It gives a practical balance between:
 
-2. **Track decision formation across layers**
-   - When does `Approved` or `Denied` become likely?
-   - Does the decision emerge gradually or snap into place?
+- interpretability: 12 layers are manageable for layer-by-layer analysis
+- realism: the model is still capable of meaningful prompt completion behavior
+- tooling support: it works well with residual analysis, logit lens, tuned lens, ablation, and activation patching
 
-3. **Localize the internal drivers**
-   - Which tokens, layers, heads, or residual updates appear to matter most?
-
-4. **Causally test the mechanism**
-   - If I intervene on a suspected component, does the decision change?
-
-5. **Design a remediation path**
-   - If the reasoning is shallow or flawed, what should be changed:
-     - the prompt
-     - the workflow
-     - the control framework
-     - or the model itself?
+This makes it a strong teaching and audit model for understanding how a decision emerges internally.
 
 ---
 
-## 6. Business, Governance, and Consulting Relevance
+## 6. Notebook Roadmap
 
-This project is not just about model introspection. It is about decision accountability.
+The notebook is organized as a readable top-to-bottom lab in the style of a guided Colab investigation.
 
-### 6.1 Model Risk Management
-For credit, underwriting, fraud, or eligibility workflows, a confident output is not enough. Risk owners need to know whether the model is:
-- using the intended business signals
-- relying on a brittle shortcut
-- or producing a plausible label for the wrong internal reason
+### Opening
 
-This lab creates a stronger evidence trail for that review.
+I establish the case file, the business context, and the central audit question.
 
-### 6.2 Regulatory and Audit Readiness
-In regulated decisioning environments, firms need more than performance metrics. They need a basis for:
-- challenge
-- validation
-- review
-- control design
-- escalation
+### Baseline Verdict
 
-Mechanistic evidence does not replace policy or legal review, but it can materially strengthen the technical basis for:
-- model validation
-- governance committees
-- internal audit
-- control documentation
+I put the model's decision on the record using greedy continuation, full-label scoring, and next-token probabilities.
 
-### 6.3 Bias and Proxy Risk Detection
-A model may appear accurate while internally leaning on unstable or inappropriate cues. This lab helps surface whether the model is:
-- over-weighting a single proxy
-- copying prior examples too literally
-- ignoring relevant context
-- or converging on the answer through a fragile shortcut
+### Internal Decision Formation
 
-That matters because hidden shortcuts often fail first in edge cases.
+I trace the decision through the network using raw logit lens and tuned lens to see where the signal strengthens, weakens, or reverses.
 
-### 6.4 Control Design and Remediation
-The most useful interpretability work is actionable. Once a failure mode is localized, the next question is:
+### Mechanism Localization
 
-**What should the organization do about it?**
+I compare how much the model attends to Applicant 3's own evidence versus the earlier `Denied` label.
 
-Possible responses include:
-- prompt redesign
-- constrained decision templates
-- deterministic ratio checks
-- routing to rule engines
-- confidence gating
-- human review thresholds
-- model replacement for the use case
+### Causal Testing
 
-This lab is designed to connect internal evidence to practical controls.
+I stress-test the hypothesis with prompt counterfactuals, component ablation, and activation patching.
 
-### 6.5 FinOps and Efficient Inference
-If the model’s decision becomes stable early in the network, that may suggest opportunities for:
-- early-exit experimentation
-- adaptive compute policies
-- or lighter-weight models for narrow tasks
+### Remediation
 
-This is not the main goal of the lab, but it is a valuable secondary insight when confidence formation can be measured cleanly.
+I test whether the problem can be improved with prompt redesign, rule-first framing, or other control-oriented changes.
+
+### Closing View
+
+I translate the technical evidence into a practical workflow lesson.
 
 ---
 
-## 7. The Investigation Workflow
+## 7. Reading The Results
 
-The notebook is designed as a guided arc:
+The notebook is meant to read like a narrative, not like a pile of charts.
 
-### Phase 0. Setup and Framing
-Load the model, tokenizer, libraries, and prompt.
+Every major exhibit is there to move the reader forward through the same arc:
 
-### Phase 1. Evidence Injection
-Inspect tokenization and define the exact decision position.
+- establish the suspicious decision
+- show where the internal state changes
+- isolate the shortcut
+- prove that it matters causally
+- test what repair actually helps
 
-### Phase 2. Baseline Decision Readout
-Measure the model’s preference for candidate outputs such as ` Approved` and ` Denied`.
-
-### Phase 3. Logit Lens
-Translate intermediate residual states into token predictions to see early decision tendencies.
-
-### Phase 4. Tuned Lens
-Use tuned lens to get a more faithful layer-by-layer view of internal decision formation.
-
-### Phase 5. Localization
-Identify the layers, heads, tokens, or internal pathways most associated with the decision.
-
-### Phase 6. Causal Testing
-Ablate or patch suspected components and test whether the verdict changes.
-
-### Phase 7. Failure Mode Diagnosis
-State the internal failure clearly and precisely.
-
-### Phase 8. Remediation
-Propose controls, mitigations, or redesign options and, where feasible, test them.
-
-### Phase 9. Governance Summary
-Translate the technical evidence into a concise risk and control narrative.
+The goal is not to produce attractive plots. The goal is to produce a defensible explanation of how the model arrived at the wrong answer and what should be done about it.
 
 ---
 
-## 8. What Makes a Good Outcome
+## 8. Real-World Workflow Implication
 
-A successful run of this lab should produce more than attractive plots. It should produce one or more clear findings such as:
+This notebook is a lab, not a production lending system.
 
-- the decision only becomes truly stable late in the network
-- the model is copying the prior `Denied` example more than it is evaluating the current applicant
-- DTI dominates the internal evidence path more than expected
-- a small set of components carries disproportionate decision influence
-- a lightweight control substantially reduces the failure mode
+The point is not that GPT-2 Small should be used to approve or deny loans. The point is to learn what goes wrong when a free-form language model is placed inside a decision-shaped prompt.
 
-These are the kinds of findings that turn interpretability from a curiosity into a governance tool.
+The practical lesson is straightforward:
+
+- I would not use a free-form LLM as the final credit decision maker.
+- I would use deterministic policy rules, audited feature pipelines, and explicit approval thresholds or validated risk models for the actual verdict.
+- I would use the language model only in a bounded support role, such as explanation, summarization, analyst assistance, or audit-document drafting.
+
+That is the model-risk value of the lab: it turns an internal failure pattern into a workflow recommendation.
 
 ---
 
-## 9. Repository Philosophy
+## 9. Runtime Notes
 
-This project is designed to be:
+The notebook is designed to be lightweight and readable in a local environment or a Colab-style workflow.
 
-- story-driven so a human can follow the investigation
-- mechanistically grounded so the claims are technically meaningful
-- consultant-ready so findings connect to real business decisions
-- repair-oriented so the work does not stop at diagnosis
-- auditable so evidence can be challenged and revisited
+Typical dependencies include:
 
-The standard is simple:
+```bash
+uv pip install transformers torch tuned-lens matplotlib pandas numpy jupyter ipykernel seaborn
+```
 
-**Do not just show what the model outputs. Show how the decision forms, prove what matters, and state what should be done if the reasoning is not trustworthy.**
+The analysis is written to remain understandable on CPU, with GPU acceleration used only where available.
+
+---
+
+## 10. Repository Layout
+
+```text
+LLM_Interpretability_Lab_Loan_Audit/
+├── README.md
+└── notebooks/
+    └── LLM_Interpretability_Lab_Loan_Audit.ipynb
+```
+
+The repository is intentionally minimal so the notebook remains the center of gravity.
