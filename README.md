@@ -187,6 +187,12 @@ The analysis is written to remain understandable on CPU, with GPU acceleration u
 
 ## 10. Repository Layout
 
+The main artifact lives here:
+
+`notebooks/LLM_Interpretability_Lab_Loan_Audit.ipynb`
+
+If you want to go straight to the notebook, open the `notebooks/` folder and select `LLM_Interpretability_Lab_Loan_Audit.ipynb`.
+
 ```text
 LLM_Interpretability_Lab_Loan_Audit/
 ├── README.md
